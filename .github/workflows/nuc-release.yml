@@ -29,7 +29,11 @@ jobs:
           docker run --detach --name leehu-smoke --publish 127.0.0.1:16882:80 "leehu-nuc:$GITHUB_SHA"
           trap 'docker rm -f -v leehu-smoke >/dev/null' EXIT
           origin=http://127.0.0.1:16882
-          curl --fail --silent --show-error --retry 8 --retry-connrefused "$origin/" -o "$RUNNER_TEMP/home.html"
+          if ! curl --fail --silent --show-error --retry 15 --retry-all-errors --retry-delay 1 \
+            --max-time 5 --retry-max-time 30 "$origin/" -o "$RUNNER_TEMP/home.html"; then
+            docker logs leehu-smoke
+            exit 1
+          fi
           cmp index.html "$RUNNER_TEMP/home.html"
           photo=$(find assets/instagram -maxdepth 1 -type f -name '*.jpg' -print -quit)
           test -n "$photo"
