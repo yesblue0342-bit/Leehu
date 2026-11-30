@@ -2,13 +2,14 @@
 FROM python:3.12-alpine
 WORKDIR /app
 COPY index.html robots.txt sitemap.xml CNAME og-image.jpg favicon.svg hermes.html hermes-privacy.html ./
-COPY google17ccaa674b8b790b.html naver7a6895689b825b13f6abd14a77c7c18a.html a17a333fca77898ad56c63e1eab5d31a.txt ./
+COPY google17ccaa674b8b790b.html naver7a6895689b825b13f6abd14a77c7c18a.html a17a333fca77898ad56c63e1eab5d31a.txt 2a3ff96b2a71425482930b5267565b8a.txt ./
 COPY 404.html ./404.html
 COPY literature ./literature
 COPY author ./author
 COPY official-links ./official-links
 COPY works ./works
 COPY assets/official-share.js ./assets/official-share.js
+COPY assets/instagram/*.jpg ./assets/instagram/
 COPY seo-updates ./seo-updates
 COPY llms.txt ./llms.txt
 COPY content/literature-index-policy.json ./content/literature-index-policy.json

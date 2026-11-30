@@ -36,6 +36,7 @@ PUBLIC_STATIC_FILES = {
     "/google17ccaa674b8b790b.html",
     "/naver7a6895689b825b13f6abd14a77c7c18a.html",
     "/a17a333fca77898ad56c63e1eab5d31a.txt",
+    "/2a3ff96b2a71425482930b5267565b8a.txt",
     "/assets/official-share.js",
     "/seo-updates/rss.xml",
     "/favicon.svg",
@@ -1203,7 +1204,8 @@ class LeehuHandler(SimpleHTTPRequestHandler):
         if path in ("", "/", "."):
             path = "/index.html"
         public_update = path == PUBLIC_UPDATE_ROOT or path.startswith(PUBLIC_UPDATE_ROOT + "/")
-        if path not in PUBLIC_STATIC_FILES and not public_update and not any(
+        public_photo = re.fullmatch(r"/assets/instagram/[A-Za-z0-9_-]+\.jpg", path)
+        if path not in PUBLIC_STATIC_FILES and not public_update and not public_photo and not any(
             path == root or path.startswith(root + "/")
             for root in PUBLIC_STATIC_ROOTS
         ):
