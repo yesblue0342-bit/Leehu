@@ -4,7 +4,7 @@
 
 ## 운영 배포
 
-GitHub의 `main`에서 검증한 커밋을 Stella-NUC의 Docker 이미지로 배포합니다. 배포를 확인할 때는 실행 중인 이미지의 커밋과 공개 도메인의 응답을 함께 확인합니다.
+GitHub의 `main`이 변경되면 `nuc-release.yml`이 전체 테스트와 Docker 이미지의 공개 파일 응답을 검사합니다. 통과한 커밋 SHA는 `stella-nuc-release`에 기록되고 Stella-NUC의 배포 작업이 이 SHA를 사용합니다. 배포를 확인할 때는 실행 중인 이미지의 커밋과 공개 도메인의 응답을 함께 확인합니다.
 
 ## Codex cloud 개발
 
