@@ -4,7 +4,7 @@
 
 ## 운영 배포
 
-GitHub의 `main`이 변경되면 `nuc-release.yml`이 전체 테스트와 Docker 이미지의 공개 파일 응답을 검사합니다. 통과한 커밋 SHA는 `stella-nuc-release`에 기록되고 Stella-NUC의 배포 작업이 이 SHA를 사용합니다. 배포를 확인할 때는 실행 중인 이미지의 커밋과 공개 도메인의 응답을 함께 확인합니다.
+GitHub의 `main`이 변경되면 `nuc-release.yml`이 전체 테스트와 Docker 이미지의 공개 파일 응답을 검사합니다. 통과한 커밋 SHA는 `stella-nuc-release`에 기록되고 Stella-NUC의 배포 작업이 이 SHA를 사용합니다. 공개 도메인 `이후.com`은 Cloudflare Tunnel을 통해 NUC에 연결됩니다. `www.이후.com`은 경로와 쿼리를 유지해 대표 도메인으로 리디렉션합니다. 배포를 확인할 때는 실행 중인 이미지의 SHA와 공개 응답의 `X-Stella-Origin: Stella-NUC` 헤더를 함께 확인합니다.
 
 ## Codex cloud 개발
 
