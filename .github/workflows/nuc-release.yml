@@ -1,0 +1,60 @@
+name: Test and prepare Stella-NUC release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run repository tests
+        run: python scripts/check_dev.py --suite full
+      - name: Check published files in the production image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t "leehu-nuc:$GITHUB_SHA" .
+          docker run --detach --name leehu-smoke --publish 127.0.0.1:16882:80 "leehu-nuc:$GITHUB_SHA"
+          trap 'docker rm -f -v leehu-smoke >/dev/null' EXIT
+          origin=http://127.0.0.1:16882
+          if ! curl --fail --silent --show-error --retry 15 --retry-all-errors --retry-delay 1 \
+            --max-time 5 --retry-max-time 30 "$origin/" -o "$RUNNER_TEMP/home.html"; then
+            docker logs leehu-smoke
+            exit 1
+          fi
+          cmp index.html "$RUNNER_TEMP/home.html"
+          photo=$(find assets/instagram -maxdepth 1 -type f -name '*.jpg' -print -quit)
+          test -n "$photo"
+          for file in sitemap.xml literature/rss.xml assets/official-share.js 2a3ff96b2a71425482930b5267565b8a.txt "$photo"; do
+            curl --fail --silent --show-error "$origin/$file" -o "$RUNNER_TEMP/served-file"
+            cmp "$file" "$RUNNER_TEMP/served-file"
+          done
+
+  nuc_release:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Record tested revision and destination
+        run: |
+          jq -n --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" \
+            '{repository: $repo, revision: $sha, target: "Stella-NUC"}' > release.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stella-nuc-release
+          path: release.json
+          if-no-files-found: error
+          retention-days: 7
