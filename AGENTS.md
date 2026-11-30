@@ -24,12 +24,10 @@ git push
 - 변경분이 없으면 커밋하지 않는다.
 - push 전 원격 상태와 upstream을 확인한다. upstream이 있고 작업 트리가 깨끗할 때만 필요에 따라 `git pull --rebase`를 수행한다. 자동 stash, reset, clean, force push로 사용자 변경을 숨기거나 버리지 않는다. upstream이 없는 새 브랜치는 `git push -u origin <작업브랜치>`로 게시한다.
 - 일반 개발 결과는 PR로 공유한다. 사용자가 main 반영·배포를 요청한 작업은 해당 지시를 따른다. 인증·권한 때문에 푸시나 PR 생성이 막히면 로컬 커밋을 보존하고 차단 원인을 보고한다.
-- main 브랜치에 push하면 GitHub Actions가 OCI에 자동 배포하므로, 배포 설정(.github/workflows)은 절대 건드리지 않는다.
+- 웹앱의 운영 배포 대상은 Stella-NUC입니다. 공개 도메인은 GitHub Pages에서 서비스 중이며, 공개 경로 전환과 NUC의 운영 리비전을 별도로 확인합니다.
 
-## OCI 접속 규칙
-- OCI 점검이 필요할 때는 Stella-NUC의 `ssh leehu-oci` 별칭을 사용한다.
-- OCI의 Tailscale 주소로 직접 SSH를 호출하거나 추가 인증 링크를 새로 만들지 않는다.
-- 이 별칭은 NUC 전용 Ed25519 키, 전용 known_hosts, 비대화형 모드를 사용하므로 비밀번호나 웹 재인증을 요구하지 않는다.
+## 배포 점검
+- NUC의 로컬 서비스 응답과 공개 사이트의 응답을 각각 확인합니다. OCI SSH를 운영 배포에 사용하지 않습니다.
 
 ## 공개 화면의 GitHub 표시 규칙
 - GitHub는 배포와 SEO용 구조화 데이터에 사용할 수 있다.
