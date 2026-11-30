@@ -37,6 +37,9 @@ class PublicHTTPRoutesTest(unittest.TestCase):
             "robots.txt": b"User-agent: *\nAllow: /\n",
             "sitemap.xml": b"<?xml version='1.0'?><urlset/>",
             "assets/official-share.js": b"/* Official profile sharing */",
+            "assets/instagram/city-abc123.jpg": b"public photo",
+            "assets/instagram/internal.json": b"private",
+            "2a3ff96b2a71425482930b5267565b8a.txt": b"IndexNow key",
             "assets/internal.json": b'{"private":true}',
             "assets/unlisted.js": b"/* Unlisted implementation */",
             "seo-updates/index.html": b"<h1>Author updates</h1>",
@@ -105,6 +108,8 @@ class PublicHTTPRoutesTest(unittest.TestCase):
             "/robots.txt": "robots.txt",
             "/sitemap.xml": "sitemap.xml",
             "/assets/official-share.js?v=1": "assets/official-share.js",
+            "/assets/instagram/city-abc123.jpg": "assets/instagram/city-abc123.jpg",
+            "/2a3ff96b2a71425482930b5267565b8a.txt": "2a3ff96b2a71425482930b5267565b8a.txt",
             "/seo-updates/": "seo-updates/index.html",
             "/seo-updates/latest.html": "seo-updates/latest.html",
             "/seo-updates/illustration.jpg": "seo-updates/illustration.jpg",
@@ -129,7 +134,7 @@ class PublicHTTPRoutesTest(unittest.TestCase):
     def test_private_missing_and_unlisted_files_stay_404_for_get_and_head(self):
         for path in (
             "/docs/private.html", "/content/private.json", "/server.py",
-            "/assets/internal.json", "/assets/unlisted.js",
+            "/assets/internal.json", "/assets/unlisted.js", "/assets/instagram/internal.json",
             "/seo-updates/internal.json", "/seo-updates/internal.py",
             "/seo-updates/internal.js", "/seo-updates/missing.html",
             "/seo-updates/internal.xml",
