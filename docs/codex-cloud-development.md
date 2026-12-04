@@ -81,6 +81,8 @@ python3 scripts/naver_seo_audit.py --out /tmp/leehu-seo-audit.md
 
 `/seo-updates/`의 `lastmod`는 색인 대상 소식 중 가장 최근 게시일입니다. 실행 날짜나 체크아웃 시각으로 갱신하지 않습니다. 소식 게시 후에는 `python scripts/build_literature.py`로 기존 정책에 맞게 사이트맵을 생성하고 전체 검사를 실행합니다. 이 생성 명령은 배포나 IndexNow 제출을 수행하지 않습니다. 생성 뒤 콘텐츠 차이가 의도한 범위인지 `git diff`로 확인합니다.
 
+`python scripts/build_updates_index.py` is the automatic SEO publisher entry point. It now regenerates the index, RSS, and SEO sitemap entries together using `additional_sitemap_urls()` from the literature builder. The existing sitemap must be valid; other URLs and their dates are preserved. The full literature build remains the authoritative cross-check.
+
 동일성 검사는 모든 기존 대상 파일을 바이트 단위로 비교합니다. 불일치 시 전체 HTML 사전 대신 변경된 파일 경로만 출력하므로 날짜를 무시하거나 비교 범위를 줄이지 않고 실패를 진단할 수 있습니다.
 
 Windows NUC에 Chrome과 Python Playwright가 설치되어 있으면 PowerShell에서 다음과 같이 실행합니다. Chrome 설치 경로는 실제 환경에 맞춥니다.

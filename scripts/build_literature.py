@@ -953,10 +953,10 @@ def write_feed(notes: list[dict[str, object]]) -> None:
 NOINDEX_META_RE = re.compile(r"""<meta\s+name\s*=\s*["']robots["']\s+content\s*=\s*["'][^"']*noindex""", re.I)
 
 
-def additional_sitemap_urls() -> list[tuple[str, str]]:
+def additional_sitemap_urls(root: Path | None = None, *, index_will_exist: bool = False) -> list[tuple[str, str]]:
     """Return independently published static pages that literature builds must preserve."""
-    update_root = ROOT / "seo-updates"
-    if not (update_root / "index.html").is_file():
+    update_root = (ROOT if root is None else root) / "seo-updates"
+    if not update_root.is_dir() or (not index_will_exist and not (update_root / "index.html").is_file()):
         return []
     updates: list[tuple[str, str]] = []
     for child in sorted(update_root.iterdir(), key=lambda path: path.name):
@@ -974,6 +974,32 @@ def additional_sitemap_urls() -> list[tuple[str, str]]:
         )
     index_date = max((date for _, date in updates), default=CORE_PAGE_LASTMOD)
     return [(f"{ORIGIN}/seo-updates/", index_date), *updates]
+
+
+def updates_sitemap_tree(root: Path) -> ET.Element:
+    """Reconcile the SEO subset using the same date policy as a full rebuild.
+
+    Existing literature and core entries retain their order and dates. A missing
+    or malformed sitemap is an error, not permission to publish partial output.
+    """
+    namespace = "http://www.sitemaps.org/schemas/sitemap/0.9"
+    ET.register_namespace("", namespace)
+    tag = f"{{{namespace}}}"
+    tree = ET.parse(root / "sitemap.xml").getroot()
+    if tree.tag != tag + "urlset":
+        raise ValueError("Expected a sitemap urlset")
+    prefix = f"{ORIGIN}/seo-updates/"
+    for node in list(tree):
+        if node.tag != tag + "url":
+            continue
+        loc = node.findtext(tag + "loc")
+        if loc and loc.startswith(prefix):
+            tree.remove(node)
+    for url, last_modified in additional_sitemap_urls(root, index_will_exist=True):
+        node = ET.SubElement(tree, tag + "url")
+        ET.SubElement(node, tag + "loc").text = url
+        ET.SubElement(node, tag + "lastmod").text = last_modified
+    return tree
 
 
 def core_page_lastmod(relative_path: str) -> str:

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Rebuild the public updates index and RSS feed from existing pages, never a publication ledger."""
+"""Rebuild the public updates index, RSS and sitemap from actual published pages."""
 
 from __future__ import annotations
 
 import json
 import re
+import sys
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from html import escape
@@ -13,6 +14,11 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.build_literature import updates_sitemap_tree, write_xml_atomic
+
 ORIGIN = "https://xn--hu5b23z.com"
 # Naver Search Advisor wants an RSS feed of the latest items with their full
 # body and under 10MB; the sitemap lists every update URL.
@@ -197,10 +203,15 @@ def write_atomic(target: Path, text: str) -> None:
 
 def build(root=ROOT):
     entries = collect_updates(root)
-    write_atomic(root / "seo-updates" / "index.html", render_index(entries))
-    write_atomic(root / "seo-updates" / "rss.xml", render_rss(entries))
+    # Validate/render every output before replacing any existing public file.
+    index = render_index(entries)
+    rss = render_rss(entries)
+    sitemap = updates_sitemap_tree(root)
+    write_atomic(root / "seo-updates" / "index.html", index)
+    write_atomic(root / "seo-updates" / "rss.xml", rss)
+    write_xml_atomic(root / "sitemap.xml", sitemap)
     return len(entries)
 
 
 if __name__ == "__main__":
-    print(f"Built updates index and RSS from {build()} existing pages")
+    print(f"Built updates index, RSS and sitemap from {build()} existing pages")

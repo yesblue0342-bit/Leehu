@@ -5,12 +5,33 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from scripts import build_updates_index as updates
+from scripts import build_literature as literature
+from unittest.mock import patch
+
+
+SM = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+
+
+def seed_sitemap(root, entries=()):
+    ET.register_namespace("", SM[1:-1])
+    tree = ET.Element(SM + "urlset")
+    for url, day in entries:
+        node = ET.SubElement(tree, SM + "url")
+        ET.SubElement(node, SM + "loc").text = url
+        ET.SubElement(node, SM + "lastmod").text = day
+    ET.ElementTree(tree).write(root / "sitemap.xml", encoding="utf-8", xml_declaration=True)
+
+
+def sitemap_entries(root):
+    return [(n.findtext(SM + "loc"), n.findtext(SM + "lastmod"))
+            for n in ET.parse(root / "sitemap.xml").getroot()]
 
 
 class UpdatesIndexTest(unittest.TestCase):
     def test_index_uses_actual_heading_not_stale_ledger_labels(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            seed_sitemap(root)
             folder = root / 'seo-updates' / '2026-09-27-test'
             folder.mkdir(parents=True)
             url = updates.ORIGIN + '/seo-updates/2026-09-27-test/'
@@ -30,6 +51,7 @@ class UpdatesIndexTest(unittest.TestCase):
     def test_invalid_canonical_does_not_replace_existing_index(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            seed_sitemap(root)
             folder = root / 'seo-updates' / '2026-09-27-test'
             folder.mkdir(parents=True)
             (folder / 'index.html').write_text('<h1>제목</h1>', encoding='utf-8')
@@ -42,6 +64,7 @@ class UpdatesIndexTest(unittest.TestCase):
     def test_duplicate_pointing_at_original_is_skipped_and_rss_carries_full_body(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            seed_sitemap(root)
             original = root / 'seo-updates' / '2026-09-27-orig'
             duplicate = root / 'seo-updates' / '2026-09-28-dup'
             original.mkdir(parents=True)
@@ -71,9 +94,71 @@ class UpdatesIndexTest(unittest.TestCase):
             self.assertEqual(items[0].findtext('description'), '첫 문단입니다.\n\n둘째 문단입니다.\n\n셋째 문단입니다.')
             self.assertEqual(items[0].findtext('pubDate'), 'Sun, 27 Sep 2026 07:19:27 +0900')
 
+    def test_publish_reconciles_stale_index_date_and_matches_full_sitemap(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            origin = updates.ORIGIN
+            prefix = origin + "/seo-updates/"
+            for path in ("index.html", "author/index.html",
+                         "official-links/index.html", "works/index.html"):
+                page = root / path
+                page.parent.mkdir(parents=True, exist_ok=True)
+                page.write_text('<script type="application/ld+json">'
+                                '{"dateModified":"2026-09-08"}</script>', encoding="utf-8")
+            notes = [{"slug": "note", "published_at": "2026-11-30T08:00:00+09:00"}]
+            with patch.object(literature, "ROOT", root):
+                literature.write_sitemap(notes)
+                core = sitemap_entries(root)
+                for slug, attrs in (
+                    ("2026-12-01-old", ""),
+                    ("2026-12-04-new", ""),
+                    ("2026-12-05-duplicate", '<meta name="robots" content="noindex, follow">'),
+                ):
+                    page = root / "seo-updates" / slug / "index.html"
+                    page.parent.mkdir(parents=True)
+                    url = prefix + ("2026-12-01-old/" if attrs else slug + "/")
+                    page.write_text(f'<link rel="canonical" href="{url}">{attrs}<h1>Title</h1>',
+                                    encoding="utf-8")
+                seed_sitemap(root, core + [(prefix, "2026-12-01"),
+                    (prefix + "2026-12-01-old/", "2026-12-01"),
+                    (prefix + "2026-12-04-new/", "2026-12-04"),
+                    (prefix + "2026-12-05-duplicate/", "2026-12-05"),
+                    (prefix + "2026-11-01-deleted/", "2026-11-01")])
+                self.assertEqual(updates.build(root), 2)
+                self.assertEqual(sitemap_entries(root), core + [
+                    (prefix, "2026-12-04"),
+                    (prefix + "2026-12-01-old/", "2026-12-01"),
+                    (prefix + "2026-12-04-new/", "2026-12-04")])
+                files = [root / name for name in
+                         ("seo-updates/index.html", "seo-updates/rss.xml", "sitemap.xml")]
+                snapshot = [file.read_bytes() for file in files]
+                updates.build(root)
+                self.assertEqual([file.read_bytes() for file in files], snapshot)
+                literature.write_sitemap(notes)
+                self.assertEqual((root / "sitemap.xml").read_bytes(), snapshot[-1])
+
+    def test_missing_or_malformed_sitemap_does_not_replace_index_or_rss(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            page = root / "seo-updates/2026-12-04-new/index.html"
+            page.parent.mkdir(parents=True)
+            page.write_text(f'<link rel="canonical" href="{updates.ORIGIN}/seo-updates/2026-12-04-new/"><h1>Title</h1>', encoding="utf-8")
+            index = root / "seo-updates/index.html"
+            rss = root / "seo-updates/rss.xml"
+            index.write_text("old index", encoding="utf-8")
+            rss.write_text("old rss", encoding="utf-8")
+            with self.assertRaises(FileNotFoundError):
+                updates.build(root)
+            (root / "sitemap.xml").write_text("bad xml", encoding="utf-8")
+            with self.assertRaises(ET.ParseError):
+                updates.build(root)
+            self.assertEqual(index.read_text(encoding="utf-8"), "old index")
+            self.assertEqual(rss.read_text(encoding="utf-8"), "old rss")
+
     def test_rss_is_capped_to_the_latest_items(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            seed_sitemap(root)
             for day in range(1, updates.RSS_ITEM_LIMIT + 3):
                 stamp = (date(2026, 1, 1) + timedelta(days=day - 1)).isoformat()
                 folder = root / 'seo-updates' / f'{stamp}-n{day}'
