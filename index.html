@@ -1595,7 +1595,8 @@ body{background:#fff;background-image:none}
 if (window.pdfjsLib) {
   pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 }
-const STELLA_API_URL = "/api/chat";
+// Public portfolio has no chat endpoint. A private deployment can explicitly configure one.
+const STELLA_API_URL = document.body.dataset.stellaApiUrl || "";
 const DEFAULT_STELLA_MODEL = "gpt-4o";
 const STELLA_SYSTEM_PROMPT = [
   "Stella GPT입니다.",
@@ -2539,6 +2540,7 @@ function setSendingState(isSending){
 
 async function STELLA_SAFE_SEND(event){
   if(event){ event.preventDefault(); event.stopPropagation(); }
+  if (document.body.dataset.stellaUi === "dormant" || !STELLA_API_URL) return false;
   ensureStellaRuntime();
 
   const input = document.getElementById("chatInput");
@@ -2584,7 +2586,7 @@ async function STELLA_SAFE_SEND(event){
       history
     };
 
-    const response = await fetch(STELLA_API_URL || "/api/chat", {
+    const response = await fetch(STELLA_API_URL, {
       method:"POST",
       headers:{ "Content-Type":"application/json", "Cache-Control":"no-store" },
       body: JSON.stringify(payload)

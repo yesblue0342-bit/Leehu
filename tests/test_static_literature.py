@@ -1333,7 +1333,11 @@ class StaticLiteratureTest(unittest.TestCase):
             store_keys_match.group("body"),
         ))
         self.assertEqual(parsed_keys, expected_keys)
-        self.assertIn('const STELLA_API_URL = "/api/chat";', homepage)
+        self.assertIn('const STELLA_API_URL = document.body.dataset.stellaApiUrl || "";', homepage)
+        self.assertNotIn("/api/chat", homepage)
+        self.assertNotIn("data-stella-api-url=", homepage)
+        self.assertIn('if (document.body.dataset.stellaUi === "dormant" || !STELLA_API_URL) return false;', homepage)
+        self.assertIn("fetch(STELLA_API_URL, {", homepage)
         self.assertIn('const BOARD_API_URL = "/api/board/posts";', homepage)
         self.assertIn('const LOCAL_BOARD_KEY = "leehu_public_board_posts_v1";', homepage)
         self.assertIn('publicBoardMode = "local"', homepage)
