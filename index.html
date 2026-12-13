@@ -1311,11 +1311,11 @@ function wireMobileNavigation(){
     nav.classList.remove("mobile-open");
   };
   toggle.addEventListener("click", () => {
-    const expanded = toggle.getAttribute("aria-expanded") === "true";
-    toggle.setAttribute("aria-expanded", String(!expanded));
-    toggle.setAttribute("aria-label", expanded ? "전체 메뉴 열기" : "전체 메뉴 닫기");
-    toggle.textContent = expanded ? "메뉴" : "닫기";
-    nav.classList.toggle("mobile-open", !expanded);
+    if (toggle.getAttribute("aria-expanded") === "true") return closeMenu();
+    toggle.setAttribute("aria-expanded", "true");
+    toggle.setAttribute("aria-label", "전체 메뉴 닫기");
+    toggle.textContent = "닫기";
+    nav.classList.add("mobile-open");
   });
   nav.addEventListener("click", event => {
     if (!event.target.closest("a")) return;
