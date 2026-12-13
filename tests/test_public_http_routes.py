@@ -47,6 +47,7 @@ class PublicHTTPRoutesTest(unittest.TestCase):
             "seo-updates/illustration.jpg": b"JPEG fixture",
             "seo-updates/illustration.png": b"PNG fixture",
             "seo-updates/rss.xml": b"<rss><channel><title>updates</title></channel></rss>",
+            "favicon.ico": (REPO_ROOT / "favicon.ico").read_bytes(),
             "favicon.svg": b"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'></svg>",
             "seo-updates/internal.xml": b"<private/>",
             "seo-updates/internal.json": b'{"private":true}',
@@ -116,6 +117,7 @@ class PublicHTTPRoutesTest(unittest.TestCase):
             "/seo-updates/illustration.png": "seo-updates/illustration.png",
             "/seo-updates/rss.xml": "seo-updates/rss.xml",
             "/favicon.svg": "favicon.svg",
+            "/favicon.ico": "favicon.ico",
         }
         for path, fixture in paths.items():
             with self.subTest(path=path):
@@ -130,6 +132,13 @@ class PublicHTTPRoutesTest(unittest.TestCase):
         status, headers, _ = self.request("GET", "/seo-updates/rss.xml")
         self.assertEqual(status, 200)
         self.assertEqual(headers["Content-Type"], "application/rss+xml; charset=utf-8")
+
+    def test_icon_is_a_real_ico_with_a_stable_mime_type(self):
+        status, headers, body = self.request("GET", "/favicon.ico?v=1")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "image/x-icon")
+        self.assertTrue(body.startswith(b"\x00\x00\x01\x00"))
+        self.assertGreater(int.from_bytes(body[4:6], "little"), 0)
 
     def test_private_missing_and_unlisted_files_stay_404_for_get_and_head(self):
         for path in (
