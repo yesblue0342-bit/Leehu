@@ -40,6 +40,7 @@ PUBLIC_STATIC_FILES = {
     "/assets/official-share.js",
     "/seo-updates/rss.xml",
     "/favicon.svg",
+    "/favicon.ico",
 }
 PUBLIC_STATIC_ROOTS = ("/author", "/official-links", "/works", "/literature")
 # Updates publish HTML and their illustrations, not source data or scripts.
@@ -1241,6 +1242,8 @@ class LeehuHandler(SimpleHTTPRequestHandler):
             return
         if path in ("/literature/rss.xml", "/literature/feed.xml", "/seo-updates/rss.xml"):
             content_type = "application/rss+xml; charset=utf-8"
+        elif path == "/favicon.ico":
+            content_type = "image/x-icon"
         elif target.suffix.lower() == ".xml":
             content_type = "application/xml; charset=utf-8"
         else:

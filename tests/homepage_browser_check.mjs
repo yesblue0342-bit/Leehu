@@ -345,10 +345,12 @@ function pageMetricsExpression(width) {
       overflow:document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
       required:required.map(detail),
       touchTargets:touchSelectors.map(detail).filter(item => item.visible),
-      stellaDormant:document.body.dataset.stellaUi === "dormant",
-      stellaEntry:detail("#stellaButton"),
-      stellaPanel:detail("#stella"),
-      staticImageCount:document.querySelectorAll("body > img, main img, header img, footer img").length,
+      accountControls:document.querySelectorAll('#stellaButton, #stella, #authForm, input[type="password"], input[type="file"]').length,
+      unexpectedImages:Array.from(document.querySelectorAll("main img")).filter(img =>
+        !img.alt.trim() || !["/works/covers/", "/author/film/"].some(prefix => img.getAttribute("src")?.startsWith(prefix))
+      ).length,
+      hasCover:!!document.querySelector("#works .book-cover"),
+      hasBackground:getComputedStyle(document.querySelector("#top .hero-right"), "::before").backgroundImage.includes("writing-room-astra.webp"),
       heroTags:Array.from(document.querySelectorAll(".hero-tags .tag")).map(element => {
         const range = document.createRange();
         range.selectNodeContents(element);
@@ -390,184 +392,6 @@ async function inspectKeyboardNavigation(cdp) {
     reachesWorks:stops.includes("#works"),
     reachesAuthorProfile:stops.includes("/author/"),
   };
-}
-
-async function inspectStella(cdp, seeded) {
-  await evaluate(cdp, `
-    (() => {
-      const button = document.getElementById("stellaButton");
-      if (!button) throw new Error("Missing #stellaButton");
-      button.click();
-    })()
-  `);
-  await new Promise((resolveWait) => setTimeout(resolveWait, 150));
-  const opened = await evaluate(cdp, `(() => {
-    const visible = element => {
-      if (!element) return false;
-      const style = getComputedStyle(element);
-      const rect = element.getBoundingClientRect();
-      return style.display !== "none" && style.visibility !== "hidden" &&
-        Number(style.opacity) > 0 && rect.width > 0 && rect.height > 0;
-    };
-    const panel = document.getElementById("stella");
-    const auth = document.getElementById("authScreen");
-    const app = document.getElementById("stellaApp");
-    const close = document.getElementById(${seeded ? '"closeStellaBtn"' : '"closeStellaAuthBtn"'});
-    const rect = close?.getBoundingClientRect();
-    return {
-      panelVisible:visible(panel),
-      authVisible:visible(auth),
-      appVisible:visible(app),
-      expanded:document.getElementById("stellaButton")?.getAttribute("aria-expanded"),
-      dialogRole:panel?.getAttribute("role"),
-      ariaModal:panel?.getAttribute("aria-modal"),
-      homepageInert:document.getElementById("homepageMain")?.hasAttribute("inert") || false,
-      navigationInert:document.querySelector(".site-nav")?.hasAttribute("inert") || false,
-      userName:document.getElementById("userName")?.textContent?.trim() || "",
-      closeTouchTarget:rect ? { width:rect.width, height:rect.height } : null,
-    };
-  })()`);
-  await evaluate(cdp, `document.getElementById(${seeded ? '"closeStellaBtn"' : '"closeStellaAuthBtn"'})?.click()`);
-  await new Promise((resolveWait) => setTimeout(resolveWait, 100));
-  const closed = await evaluate(cdp, `(() => ({
-    panelVisible:(() => {
-      const panel = document.getElementById("stella");
-      if (!panel) return false;
-      const style = getComputedStyle(panel);
-      const rect = panel.getBoundingClientRect();
-      return style.display !== "none" && style.visibility !== "hidden" &&
-        Number(style.opacity) > 0 && rect.width > 0 && rect.height > 0;
-    })(),
-    expanded:document.getElementById("stellaButton")?.getAttribute("aria-expanded"),
-    focusReturned:document.activeElement?.id === "stellaButton",
-    homepageInert:document.getElementById("homepageMain")?.hasAttribute("inert") || false,
-    navigationInert:document.querySelector(".site-nav")?.hasAttribute("inert") || false,
-    currentUser:localStorage.getItem("stella_current_user_v3"),
-  }))()`);
-  return { seeded, opened, closed };
-}
-
-async function seedCompatibleSession(cdp) {
-  return evaluate(cdp, `(() => {
-    const user = { name:"브라우저 검증", email:"browser-check@example.invalid" };
-    localStorage.setItem("stella_current_user_v3", JSON.stringify(user));
-    localStorage.setItem("stella_rooms_v3", JSON.stringify([{
-      id:"room_browser_check", owner:user.email, projectId:null,
-      name:"상태 복원 검증", messages:[{ role:"ai", text:"저장 상태" }]
-    }]));
-    localStorage.setItem("stella_projects_v1", JSON.stringify([]));
-    localStorage.setItem("stella_posts_v3", JSON.stringify([]));
-    return true;
-  })()`);
-}
-
-async function inspectLegacyLogin(cdp) {
-  const credentials = {
-    email: "legacy-browser-check@example.invalid",
-    password: "browser-password",
-  };
-  await evaluate(cdp, `(async () => {
-    const password = ${JSON.stringify(credentials.password)};
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(password),
-    );
-    const passwordHash = Array.from(new Uint8Array(digest))
-      .map(value => value.toString(16).padStart(2, "0"))
-      .join("");
-    localStorage.removeItem("stella_current_user_v3");
-    localStorage.setItem("stella_users_v3", JSON.stringify([{
-      name:"기존 사용자",
-      email:${JSON.stringify(credentials.email)},
-      passwordHash,
-      createdAt:"2024-01-01T00:00:00.000Z",
-    }]));
-    document.getElementById("stellaButton")?.click();
-  })()`);
-  await new Promise((resolveWait) => setTimeout(resolveWait, 100));
-  await evaluate(cdp, `(() => {
-    const email = document.getElementById("authEmail");
-    const password = document.getElementById("authPassword");
-    email.value = ${JSON.stringify(credentials.email)};
-    password.value = ${JSON.stringify(credentials.password)};
-    email.dispatchEvent(new Event("input", { bubbles:true }));
-    password.dispatchEvent(new Event("input", { bubbles:true }));
-    document.getElementById("authForm")?.requestSubmit();
-  })()`);
-  await new Promise((resolveWait) => setTimeout(resolveWait, 250));
-  const result = await evaluate(cdp, `(() => {
-    const users = JSON.parse(localStorage.getItem("stella_users_v3") || "[]");
-    const current = JSON.parse(localStorage.getItem("stella_current_user_v3") || "null");
-    const expectedHash = btoa(unescape(encodeURIComponent(${JSON.stringify(credentials.password)})));
-    const panel = document.getElementById("stella");
-    const app = document.getElementById("stellaApp");
-    return {
-      panelVisible:!!panel && getComputedStyle(panel).display !== "none",
-      appVisible:!!app && getComputedStyle(app).display !== "none",
-      currentEmail:current?.email || "",
-      passwordMigrated:users[0]?.passwordHash === expectedHash,
-    };
-  })()`);
-  await evaluate(cdp, `document.getElementById("closeStellaBtn")?.click()`);
-  await new Promise((resolveWait) => setTimeout(resolveWait, 100));
-  return result;
-}
-
-async function inspectSignup(cdp) {
-  const email = "signup-browser-check@example.invalid";
-  await evaluate(cdp, `(() => {
-    localStorage.removeItem("stella_current_user_v3");
-    localStorage.setItem("stella_users_v3", "[]");
-    document.getElementById("stellaButton")?.click();
-    document.getElementById("signupTab")?.click();
-    document.getElementById("authName").value = "신규 사용자";
-    document.getElementById("authEmail").value = ${JSON.stringify(email)};
-    document.getElementById("authPassword").value = "new-browser-password";
-    document.getElementById("authForm")?.requestSubmit();
-  })()`);
-  await new Promise((resolveWait) => setTimeout(resolveWait, 250));
-  const result = await evaluate(cdp, `(() => {
-    const users = JSON.parse(localStorage.getItem("stella_users_v3") || "[]");
-    const current = JSON.parse(localStorage.getItem("stella_current_user_v3") || "null");
-    const app = document.getElementById("stellaApp");
-    return {
-      appVisible:!!app && getComputedStyle(app).display !== "none",
-      currentEmail:current?.email || "",
-      userStored:users.some(user =>
-        user.email === ${JSON.stringify(email)} &&
-        user.name === "신규 사용자" &&
-        typeof user.passwordHash === "string" &&
-        user.passwordHash.length > 0
-      ),
-    };
-  })()`);
-  await evaluate(cdp, `document.getElementById("closeStellaBtn")?.click()`);
-  await new Promise((resolveWait) => setTimeout(resolveWait, 100));
-  return result;
-}
-
-async function inspectEscapeClose(cdp) {
-  await evaluate(cdp, `document.getElementById("stellaButton")?.click()`);
-  await new Promise((resolveWait) => setTimeout(resolveWait, 100));
-  await cdp.send("Input.dispatchKeyEvent", {
-    type: "keyDown",
-    key: "Escape",
-    code: "Escape",
-    windowsVirtualKeyCode: 27,
-  });
-  await cdp.send("Input.dispatchKeyEvent", {
-    type: "keyUp",
-    key: "Escape",
-    code: "Escape",
-    windowsVirtualKeyCode: 27,
-  });
-  await new Promise((resolveWait) => setTimeout(resolveWait, 100));
-  return evaluate(cdp, `(() => ({
-    panelActive:document.getElementById("stella")?.classList.contains("active") || false,
-    expanded:document.getElementById("stellaButton")?.getAttribute("aria-expanded"),
-    focusReturned:document.activeElement?.id === "stellaButton",
-    homepageInert:document.getElementById("homepageMain")?.hasAttribute("inert") || false,
-  }))()`);
 }
 
 async function inspectBoard(cdp) {
@@ -683,8 +507,8 @@ function validateReport(report) {
   }
   for (const viewport of report.viewports) {
     if (viewport.metrics.overflow) failures.push(`${viewport.name}: document overflow`);
-    if (viewport.metrics.staticImageCount !== 0) {
-      failures.push(`${viewport.name}: static person/image surface exists`);
+    if (viewport.metrics.unexpectedImages || !viewport.metrics.hasCover || !viewport.metrics.hasBackground) {
+      failures.push(`${viewport.name}: unexpected or missing portfolio artwork`);
     }
     for (const tag of viewport.metrics.heroTags) {
       if (tag.lineCount !== 1) {
@@ -702,10 +526,8 @@ function validateReport(report) {
         );
       }
     }
-    if (!viewport.metrics.stellaDormant ||
-        viewport.metrics.stellaEntry.visible ||
-        viewport.metrics.stellaPanel.visible) {
-      failures.push(`${viewport.name}: dormant Stella UI is exposed`);
+    if (viewport.metrics.accountControls !== 0) {
+      failures.push(`${viewport.name}: non-public controls found in document`);
     }
     if (viewport.keyboard.reachesStella ||
         !viewport.keyboard.reachesWorks ||
@@ -724,50 +546,6 @@ function validateReport(report) {
          viewport.mobileNavigation.closed.navOpen ||
          viewport.mobileNavigation.closed.expanded !== "false")) {
       failures.push(`${viewport.name}: mobile navigation open/close contract failed`);
-    }
-    const anonymous = viewport.stella.anonymous;
-    if (!anonymous.opened.panelVisible || !anonymous.opened.authVisible ||
-        anonymous.opened.appVisible || anonymous.opened.expanded !== "true" ||
-        anonymous.opened.dialogRole !== "dialog" ||
-        anonymous.opened.ariaModal !== "true" ||
-        !anonymous.opened.homepageInert || !anonymous.opened.navigationInert) {
-      failures.push(`${viewport.name}: anonymous Stella entry did not show auth`);
-    }
-    if (anonymous.closed.panelVisible || anonymous.closed.expanded !== "false" ||
-        !anonymous.closed.focusReturned || anonymous.closed.homepageInert ||
-        anonymous.closed.navigationInert) {
-      failures.push(`${viewport.name}: Stella close/focus contract failed`);
-    }
-    const seeded = viewport.stella.seeded;
-    if (!seeded.opened.panelVisible || seeded.opened.authVisible ||
-        !seeded.opened.appVisible || seeded.opened.userName !== "브라우저 검증") {
-      failures.push(`${viewport.name}: seeded Stella session was not restored`);
-    }
-    if (seeded.closed.currentUser === null) {
-      failures.push(`${viewport.name}: Stella close removed stored current user`);
-    }
-    const legacyLogin = viewport.stella.legacyLogin;
-    if (!legacyLogin.panelVisible || !legacyLogin.appVisible ||
-        legacyLogin.currentEmail !== "legacy-browser-check@example.invalid" ||
-        !legacyLogin.passwordMigrated) {
-      failures.push(`${viewport.name}: legacy Stella login compatibility failed`);
-    }
-    const signup = viewport.stella.signup;
-    if (!signup.appVisible ||
-        signup.currentEmail !== "signup-browser-check@example.invalid" ||
-        !signup.userStored) {
-      failures.push(`${viewport.name}: Stella signup flow failed`);
-    }
-    const escapeClose = viewport.stella.escapeClose;
-    if (escapeClose.panelActive || escapeClose.expanded !== "false" ||
-        !escapeClose.focusReturned || escapeClose.homepageInert) {
-      failures.push(`${viewport.name}: Stella Escape close contract failed`);
-    }
-    if (viewport.width <= 768) {
-      const closeTarget = seeded.opened.closeTouchTarget;
-      if (!closeTarget || closeTarget.width < 44 || closeTarget.height < 44) {
-        failures.push(`${viewport.name}: Stella close target is below 44x44`);
-      }
     }
     for (const error of viewport.firstPartyErrors) {
       failures.push(`${viewport.name}: ${error.kind}: ${error.message}`);
@@ -851,16 +629,6 @@ async function main() {
       await navigate(cdp, `${baseUrl}?browser-check=${viewport.name}-anonymous`);
       const metrics = await evaluate(cdp, pageMetricsExpression(viewport.width));
       const keyboard = await inspectKeyboardNavigation(cdp);
-      await evaluate(cdp, `document.body.removeAttribute("data-stella-ui")`);
-      const anonymous = await inspectStella(cdp, false);
-      const legacyLogin = await inspectLegacyLogin(cdp);
-      const signup = await inspectSignup(cdp);
-      const escapeClose = await inspectEscapeClose(cdp);
-      await seedCompatibleSession(cdp);
-      await navigate(cdp, `${baseUrl}?browser-check=${viewport.name}-seeded`);
-      await evaluate(cdp, `document.body.removeAttribute("data-stella-ui")`);
-      const seeded = await inspectStella(cdp, true);
-      await evaluate(cdp, `document.body.setAttribute("data-stella-ui", "dormant")`);
       const mobileNavigation = await inspectMobileNavigation(cdp, viewport.width);
       await evaluate(cdp, `(() => {
         history.replaceState(null, "", location.pathname + location.search);
@@ -876,14 +644,7 @@ async function main() {
       const boardScreenshotPath = join(options.outputDir, `${viewport.name}-board.png`);
       await screenshot(cdp, boardScreenshotPath);
       await evaluate(cdp, `history.replaceState(null, "", location.pathname + location.search)`);
-      const firstPartyErrors = activeErrors.filter((error) => {
-        if (!firstParty(error.url, baseUrl)) return false;
-        try {
-          return new URL(error.url, baseUrl).pathname !== "/favicon.ico";
-        } catch {
-          return true;
-        }
-      });
+      const firstPartyErrors = activeErrors.filter(error => firstParty(error.url, baseUrl));
       const thirdPartyErrors = activeErrors.filter((error) => !firstParty(error.url, baseUrl));
       report.viewports.push({
         ...viewport,
@@ -891,7 +652,6 @@ async function main() {
         keyboard,
         board,
         mobileNavigation,
-        stella: { anonymous, legacyLogin, signup, escapeClose, seeded },
         firstPartyErrors,
         thirdPartyErrors,
         screenshot: screenshotPath,

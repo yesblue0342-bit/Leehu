@@ -1306,7 +1306,12 @@ class StaticLiteratureTest(unittest.TestCase):
             r'(?:getElementById\(|\$\()\s*["\']([A-Za-z][\w:-]*)["\']\s*\)',
             self.homepage,
         ))
-        self.assertGreaterEqual(len(javascript_ids), 20)
+        required = {
+            "mobileNavToggle", "primaryNav", "publicBoardForm", "publicBoardSearch",
+            "publicBoardStatus", "publicPostAuthor", "publicPostBody", "publicPostList",
+            "publicPostTitle",
+        }
+        self.assertTrue(required.issubset(javascript_ids), required - javascript_ids)
         for element_id in sorted(javascript_ids):
             self.assertEqual(
                 self.homepage_parser.ids[element_id],
@@ -1314,30 +1319,15 @@ class StaticLiteratureTest(unittest.TestCase):
                 f"JavaScript-consumed id must exist exactly once: {element_id}",
             )
 
-    def test_homepage_stella_storage_keys_and_api_contract_are_unchanged(self):
+    def test_public_homepage_only_uses_board_storage_and_api(self):
         homepage = self.homepage
-        expected_keys = {
-            "users": "stella_users_v3",
-            "current": "stella_current_user_v3",
-            "rooms": "stella_rooms_v3",
-            "projects": "stella_projects_v1",
-            "posts": "stella_posts_v3",
-        }
-        store_keys_match = re.search(
-            r"const\s+storeKeys\s*=\s*\{(?P<body>[^}]+)\}",
-            homepage,
-        )
-        self.assertIsNotNone(store_keys_match)
-        parsed_keys = dict(re.findall(
-            r'(\w+)\s*:\s*["\']([^"\']+)["\']',
-            store_keys_match.group("body"),
-        ))
-        self.assertEqual(parsed_keys, expected_keys)
-        self.assertIn('const STELLA_API_URL = document.body.dataset.stellaApiUrl || "";', homepage)
+        self.assertNotIn("storeKeys", homepage)
+        self.assertNotIn("SYSTEM_PROMPT", homepage)
+        self.assertNotIn("passwordHashCandidates", homepage)
+        self.assertNotIn("chat-main", homepage)
+        self.assertEqual(set(re.findall(r'["\'](/api/[a-z/-]+)', homepage)), {"/api/board/posts"})
         self.assertNotIn("/api/chat", homepage)
         self.assertNotIn("data-stella-api-url=", homepage)
-        self.assertIn('if (document.body.dataset.stellaUi === "dormant" || !STELLA_API_URL) return false;', homepage)
-        self.assertIn("fetch(STELLA_API_URL, {", homepage)
         self.assertIn('const BOARD_API_URL = "/api/board/posts";', homepage)
         self.assertIn('const LOCAL_BOARD_KEY = "leehu_public_board_posts_v1";', homepage)
         self.assertIn('publicBoardMode = "local"', homepage)
@@ -1347,8 +1337,6 @@ class StaticLiteratureTest(unittest.TestCase):
         self.assertIn('response.status === 404', homepage)
         self.assertIn('setBoardStatus("이미 삭제된 게시글입니다.")', homepage)
         self.assertIn('if (publicBoardMode === "api") await loadPublicPosts();', homepage)
-        self.assertIn("passwordHashCandidates", homepage)
-        self.assertIn('crypto.subtle.digest("SHA-256"', homepage)
 
     def test_homepage_blank_links_are_isolated_from_opener(self):
         blank_links = [
@@ -1381,19 +1369,13 @@ class StaticLiteratureTest(unittest.TestCase):
             self.assertTrue((ROOT / urlparse(image["src"]).path.lstrip("/")).is_file())
             self.assertGreater(int(image.get("width", 0)), 0)
             self.assertGreater(int(image.get("height", 0)), 0)
-            if image.get("class") == "hero-scene":
-                self.assertEqual(image.get("alt"), "")
-            else:
-                self.assertTrue(image.get("alt", "").strip())
-                self.assertIn("스틸컷" if is_film_still else "표지", image["alt"])
+            self.assertTrue(image.get("alt", "").strip())
+            self.assertIn("스틸컷" if is_film_still else "표지", image["alt"])
 
-        hero_scene = next(
-            image for image in images if image.get("class") == "hero-scene"
-        )
-        self.assertEqual(
-            hero_scene.get("src"),
-            "/works/covers/writing-room-astra.webp?v=20260913",
-        )
+        scene = "/works/covers/writing-room-astra.webp?v=20260913"
+        self.assertIn(f'background:url("{scene}")', self.homepage)
+        self.assertIn(f'rel="preload" as="image" href="{scene}"', self.homepage)
+        self.assertFalse(any(image.get("src") == scene for image in images))
         self.assertTrue((ROOT / "works" / "covers" / "writing-room-astra.webp").is_file())
         self.assertLess(
             (ROOT / "works" / "covers" / "writing-room-astra.webp").stat().st_size,
@@ -1465,45 +1447,19 @@ class StaticLiteratureTest(unittest.TestCase):
         self.assertIn('getElementById("mobileNavToggle")', homepage)
         self.assertIn('getElementById("primaryNav")', homepage)
 
-    def test_homepage_stella_entry_open_close_and_auth_contract(self):
+    def test_public_homepage_excludes_hidden_account_and_reporting_controls(self):
         homepage = self.homepage
-        for element_id in (
-            "stellaButton", "stella", "authScreen", "loginTab", "signupTab",
-            "authForm", "stellaApp", "closeStellaBtn", "closeStellaAuthBtn",
-            "stellaDialogTitle",
-        ):
-            self.assertEqual(self.homepage_parser.ids[element_id], 1)
-        self.assertRegex(
-            homepage,
-            r'id="stellaButton"[^>]*aria-controls="stella"'
-            r'[^>]*aria-expanded="false"',
-        )
-        self.assertIn('<body data-stella-ui="dormant">', homepage)
-        compact = re.sub(r"\s+", "", homepage)
-        self.assertIn(
-            'body[data-stella-ui="dormant"]#stellaButton#stellaButton',
-            compact,
-        )
-        self.assertRegex(
-            compact,
-            r'body\[data-stella-ui="dormant"\]#stella#stella\{'
-            r'[^}]*display:none!important',
-        )
-        self.assertRegex(
-            homepage,
-            r'<button[^>]*id="closeStellaBtn"[^>]*aria-label="[^"]+"',
-        )
-        self.assertRegex(
-            homepage,
-            r'id="stella"[^>]*role="dialog"[^>]*aria-modal="true"'
-            r'[^>]*aria-labelledby="stellaDialogTitle"',
-        )
-        self.assertIn('setAttribute("inert", "")', homepage)
-        self.assertIn('removeAttribute("inert")', homepage)
+        self.assertNotIn('type="password"', homepage)
+        self.assertNotIn('role="dialog"', homepage)
+        self.assertNotIn('type="file"', homepage)
+        self.assertNotIn('searchadvisor.naver.com/console', homepage)
+        self.assertNotIn("data-stella-ui", homepage)
+        self.assertNotIn("stellaButton", homepage)
+        self.assertNotIn("authForm", homepage)
+        self.assertNotIn("signupTab", homepage)
+        self.assertEqual(re.findall(r'<form[^>]* id="([^"]+)"', homepage), ["publicBoardForm"])
         self.assertIn('event.key === "Escape"', homepage)
-        self.assertNotIn('id="stella-icon-disabled-css"', homepage)
-        self.assertNotIn('id="stella-icon-disabled-runtime"', homepage)
-        self.assertIn('stellaBtn.focus()', homepage)
+        self.assertIn('toggle.focus()', homepage)
         self.assertRegex(
             homepage,
             r'setAttribute\(["\']aria-expanded["\'],\s*["\']true["\']\)',
