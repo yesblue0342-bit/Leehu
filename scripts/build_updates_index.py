@@ -26,6 +26,17 @@ RSS_ITEM_LIMIT = 50
 KST = timezone(timedelta(hours=9))
 
 
+NAVER_PROFILE = (
+    "https://m.search.naver.com/search.naver?where=m&sm=mtb_etc&mra=bjky"
+    "&pkid=1&os=215161&qvt=0&query=%EC%9D%B4%ED%9B%84"
+)
+LEGACY_SEARCH_LINK = (
+    '<a href="https://search.naver.com/search.naver?where=nexearch&query=%EC%9D%B4%ED%9B%84">'
+    '네이버에서 이후 검색</a>'
+)
+PROFILE_LINK = f'<a href="{escape(NAVER_PROFILE)}" rel="me noopener">네이버 인물정보 · 소설가 이후</a>'
+
+
 class UpdateParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -152,7 +163,7 @@ def render_index(entries):
 <script type="application/ld+json">{structured}</script>
 <style>body{{font-family:-apple-system,'Noto Sans KR',sans-serif;max-width:820px;margin:auto;padding:40px 20px;line-height:1.8}}a{{color:inherit}}li{{margin:12px 0}}time{{color:#666;font-size:.875rem;white-space:nowrap}}</style>
 </head><body><nav><a href="/">홈</a> · <a href="/author/">작가 프로필</a> · <a href="/works/">작품 안내</a> · <a href="/literature/">문학노트</a></nav>
-<main><h1>소설가 이후 공식 소식</h1><p>일상에서 떠올린 짧은 글과 작품 관련 소식을 모았습니다.</p><ul>
+<main><h1>소설가 이후 공식 소식</h1><p>일상에서 떠올린 짧은 글과 작품 관련 소식을 모았습니다. <a href="{escape(NAVER_PROFILE)}" rel="me noopener">네이버에서 작가 소개 보기</a></p><ul>
 {items}
 </ul></main></body></html>
 '''
@@ -201,12 +212,33 @@ def write_atomic(target: Path, text: str) -> None:
     temporary.replace(target)
 
 
+def fix_channel_link(page: Path) -> None:
+    """Keep older publisher templates from sending readers to a namesake."""
+    data = page.read_bytes()
+    start = data.find(b'<div class="links">')
+    if start < 0:
+        return
+    end = data.find(b'</div>', start)
+    if end < 0:
+        return
+    channels = data[start:end]
+    old = LEGACY_SEARCH_LINK.encode()
+    if channels.count(old) != 1 or b'os=215161' in channels:
+        return
+    updated = channels.replace(old, PROFILE_LINK.encode())
+    temporary = page.with_suffix(".tmp")
+    temporary.write_bytes(data[:start] + updated + data[end:])
+    temporary.replace(page)
+
+
 def build(root=ROOT):
     entries = collect_updates(root)
     # Validate/render every output before replacing any existing public file.
     index = render_index(entries)
     rss = render_rss(entries)
     sitemap = updates_sitemap_tree(root)
+    for entry in entries:
+        fix_channel_link(root / entry["url"].removeprefix(ORIGIN + "/") / "index.html")
     write_atomic(root / "seo-updates" / "index.html", index)
     write_atomic(root / "seo-updates" / "rss.xml", rss)
     write_xml_atomic(root / "sitemap.xml", sitemap)

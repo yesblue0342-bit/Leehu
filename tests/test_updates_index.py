@@ -28,6 +28,26 @@ def sitemap_entries(root):
 
 
 class UpdatesIndexTest(unittest.TestCase):
+    def test_channel_link_points_to_the_novelist_and_preserves_other_search_links(self):
+        from urllib.parse import parse_qs, urlsplit
+
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.html"
+            prefix = "<article>" + updates.LEGACY_SEARCH_LINK + '<div class="links">'
+            suffix = "</div></article>"
+            page.write_bytes((prefix + updates.LEGACY_SEARCH_LINK + suffix).encode())
+            updates.fix_channel_link(page)
+            result = page.read_bytes()
+            self.assertEqual(result, (prefix + updates.PROFILE_LINK + suffix).encode())
+            url = urlsplit(updates.NAVER_PROFILE)
+            self.assertEqual(url.hostname, "m.search.naver.com")
+            query = parse_qs(url.query)
+            self.assertEqual(query["pkid"], ["1"])
+            self.assertEqual(query["os"], ["215161"])
+            self.assertEqual(query["query"], ["이후"])
+            updates.fix_channel_link(page)
+            self.assertEqual(page.read_bytes(), result)
+
     def test_index_uses_actual_heading_not_stale_ledger_labels(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
