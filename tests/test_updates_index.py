@@ -28,6 +28,27 @@ def sitemap_entries(root):
 
 
 class UpdatesIndexTest(unittest.TestCase):
+    def test_edit_changes_only_article_lastmod_and_keeps_publication_date(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            seed_sitemap(root)
+            slug = "2026-08-26-space"
+            page = root / "seo-updates" / slug / "index.html"
+            page.parent.mkdir(parents=True)
+            prefix = updates.ORIGIN + "/seo-updates/"
+            url = prefix + slug + "/"
+            page.write_text(
+                f'<link rel="canonical" href="{url}"><h1>Space</h1>'
+                '<script type="application/ld+json">{"@type":"Article",'
+                '"datePublished":"2026-08-26","dateModified":"2026-12-24"}</script>',
+                encoding="utf-8",
+            )
+            updates.build(root)
+            expected = [(prefix, "2026-08-26"), (url, "2026-12-24")]
+            self.assertEqual(sitemap_entries(root), expected)
+            self.assertEqual(literature.additional_sitemap_urls(root), expected)
+            self.assertEqual(updates.collect_updates(root)[0]["date"], "2026-08-26")
+
     def test_channel_link_points_to_the_novelist_and_preserves_other_search_links(self):
         from urllib.parse import parse_qs, urlsplit
 

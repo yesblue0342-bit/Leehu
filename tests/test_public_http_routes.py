@@ -13,6 +13,7 @@ import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
+from xml.etree import ElementTree as ET
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,11 @@ SPEC = importlib.util.spec_from_file_location("leehu_http_test_server", REPO_ROO
 server = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(server)
 
+from scripts.build_updates_index import ORIGIN, UpdateParser
+
+NOTE = "/seo-updates/2026-08-26-leehu-022406d5/"
+REPRINT = "/seo-updates/2026-09-01-leehu-022406d5/"
+
 
 class PublicHTTPRoutesTest(unittest.TestCase):
     @classmethod
@@ -28,6 +34,9 @@ class PublicHTTPRoutesTest(unittest.TestCase):
         cls.directory = tempfile.TemporaryDirectory()
         cls.root = Path(cls.directory.name)
         fixtures = {
+            "404.html": (REPO_ROOT / "404.html").read_bytes(),
+            NOTE[1:] + "index.html": (REPO_ROOT / NOTE[1:] / "index.html").read_bytes(),
+            REPRINT[1:] + "index.html": (REPO_ROOT / REPRINT[1:] / "index.html").read_bytes(),
             "index.html": b"<h1>Author homepage</h1>",
             "author/index.html": b"<h1>Author profile</h1>",
             "works/index.html": b"<h1>Works</h1>",
@@ -132,6 +141,45 @@ class PublicHTTPRoutesTest(unittest.TestCase):
         status, headers, _ = self.request("GET", "/seo-updates/rss.xml")
         self.assertEqual(status, 200)
         self.assertEqual(headers["Content-Type"], "application/rss+xml; charset=utf-8")
+
+    def test_space_note_is_indexable_and_has_standalone_content(self):
+        status, headers, body = self.request("GET", NOTE)
+        self.assertEqual(status, 200)
+        self.assertNotIn("Location", headers)
+        self.assertNotIn("noindex", headers.get("X-Robots-Tag", "").lower())
+        self.assertEqual(body, self.fixtures[NOTE[1:] + "index.html"])
+        page = UpdateParser()
+        page.feed(body.decode())
+        self.assertEqual(page.canonical, ORIGIN + NOTE)
+        self.assertNotIn("noindex", page.robots.lower())
+        self.assertIn("소설 공간 창작노트", page.heading)
+        self.assertIn("오래 비워둔 방", page.paragraphs[0])
+        self.assertTrue(any("계단" in p and "아이" in p for p in page.paragraphs))
+        self.assertIn(b'href="https://blog.naver.com/yesblue0342/224372495877"', body)
+
+        status, _, body = self.request("GET", REPRINT)
+        self.assertEqual(status, 200)
+        duplicate = UpdateParser()
+        duplicate.feed(body.decode())
+        self.assertEqual(duplicate.canonical, ORIGIN + NOTE)
+        self.assertIn("noindex", duplicate.robots.lower())
+        urls = [node.text for node in ET.parse(REPO_ROOT / "sitemap.xml").findall(".//{*}loc")]
+        self.assertEqual(urls.count(ORIGIN + NOTE), 1)
+        for path in (REPRINT, NOTE + "index.html", NOTE.rstrip("/"), "/404.html"):
+            self.assertNotIn(ORIGIN + path, urls)
+
+    def test_note_aliases_and_real_error_page(self):
+        for method in ("GET", "HEAD"):
+            for alias in (NOTE.rstrip("/"), NOTE + "index.html"):
+                status, headers, _ = self.request(method, alias + "?source=test")
+                self.assertEqual(status, 301)
+                self.assertEqual(headers["Location"], NOTE + "?source=test")
+            for path in ("/404.html", NOTE + "missing/", NOTE + "missing/index.html"):
+                status, headers, body = self.request(method, path)
+                self.assertEqual(status, 404)
+                self.assertNotIn("Location", headers)
+                self.assertEqual(body, self.fixtures["404.html"] if method == "GET" else b"")
+                self.assertEqual(int(headers["Content-Length"]), len(self.fixtures["404.html"]))
 
     def test_icon_is_a_real_ico_with_a_stable_mime_type(self):
         status, headers, body = self.request("GET", "/favicon.ico?v=1")

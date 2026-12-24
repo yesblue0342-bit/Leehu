@@ -29,7 +29,6 @@ PUBLIC_STATIC_FILES = {
     "/robots.txt",
     "/llms.txt",
     "/sitemap.xml",
-    "/404.html",
     "/og-image.jpg",
     "/hermes.html",
     "/hermes-privacy.html",
@@ -1196,10 +1195,18 @@ class LeehuHandler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def static_not_found(self):
+        # The error document itself also goes through this path, never HTTP 200.
+        template = ROOT / "404.html"
+        if template.is_file():
+            self.html_response(template.read_bytes().decode("utf-8"), HTTPStatus.NOT_FOUND)
+        else:
+            self.send_error(HTTPStatus.NOT_FOUND)
+
     def serve_static(self, request_path):
         decoded_path = unquote(request_path.split("?", 1)[0])
         if ".." in decoded_path.replace("\\", "/").split("/"):
-            self.send_error(HTTPStatus.NOT_FOUND)
+            self.static_not_found()
             return
         path = posixpath.normpath(decoded_path)
         if path in ("", "/", "."):
@@ -1210,13 +1217,13 @@ class LeehuHandler(SimpleHTTPRequestHandler):
             path == root or path.startswith(root + "/")
             for root in PUBLIC_STATIC_ROOTS
         ):
-            self.send_error(HTTPStatus.NOT_FOUND)
+            self.static_not_found()
             return
         target = (ROOT / path.lstrip("/")).resolve()
         try:
             target.relative_to(ROOT.resolve())
         except ValueError:
-            self.send_error(HTTPStatus.NOT_FOUND)
+            self.static_not_found()
             return
         if target.is_dir():
             if not decoded_path.endswith("/"):
@@ -1228,7 +1235,7 @@ class LeehuHandler(SimpleHTTPRequestHandler):
             and path not in PUBLIC_STATIC_FILES
             and target.suffix.lower() not in PUBLIC_UPDATE_SUFFIXES
         ):
-            self.send_error(HTTPStatus.NOT_FOUND)
+            self.static_not_found()
             return
         # Consolidate file-style aliases only after checking that the public
         # index exists. Missing or private files must remain real 404s.

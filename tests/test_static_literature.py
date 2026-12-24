@@ -951,11 +951,18 @@ class StaticLiteratureTest(unittest.TestCase):
         self.assertTrue(preserved_slugs <= {path.parent.name for path in details})
         # A republished duplicate that canonicalizes to its original carries
         # noindex and is deliberately left out of the sitemap.
-        expected = [
-            (f"{ORIGIN}/seo-updates/{path.parent.name}/", path.parent.name[:10])
-            for path in details
-            if not build_literature.NOINDEX_META_RE.search(path.read_text(encoding="utf-8"))
-        ]
+        expected = []
+        publication_dates = []
+        for path in details:
+            source = path.read_text(encoding="utf-8")
+            if build_literature.NOINDEX_META_RE.search(source):
+                continue
+            published = path.parent.name[:10]
+            publication_dates.append(published)
+            parser = HomepageContractParser()
+            parser.feed(source)
+            dates = [json.loads(raw).get("dateModified", published)[:10] for raw in parser.scripts]
+            expected.append((f"{ORIGIN}/seo-updates/{path.parent.name}/", max(dates, default=published)))
         excluded = [
             path for path in details
             if build_literature.NOINDEX_META_RE.search(path.read_text(encoding="utf-8"))
@@ -967,7 +974,7 @@ class StaticLiteratureTest(unittest.TestCase):
             self.assertIn(canonical, {url for url, _ in expected})
         actual = build_literature.additional_sitemap_urls()
         self.assertEqual(actual[1:], expected)
-        self.assertEqual(actual[0], (f"{ORIGIN}/seo-updates/", max(date for _, date in expected)))
+        self.assertEqual(actual[0], (f"{ORIGIN}/seo-updates/", max(publication_dates)))
         sitemap = ET.parse(ROOT / "sitemap.xml")
         namespace = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
         locations = {node.text for node in sitemap.findall("s:url/s:loc", namespace)}

@@ -959,6 +959,7 @@ def additional_sitemap_urls(root: Path | None = None, *, index_will_exist: bool 
     if not update_root.is_dir() or (not index_will_exist and not (update_root / "index.html").is_file()):
         return []
     updates: list[tuple[str, str]] = []
+    index_date = None
     for child in sorted(update_root.iterdir(), key=lambda path: path.name):
         match = re.fullmatch(r"(?P<date>\d{4}-\d{2}-\d{2})-[a-z0-9-]+", child.name)
         if not match or not child.is_dir() or not (child / "index.html").is_file():
@@ -967,13 +968,14 @@ def additional_sitemap_urls(root: Path | None = None, *, index_will_exist: bool 
             datetime.fromisoformat(match.group("date"))
         except ValueError:
             continue
-        if NOINDEX_META_RE.search((child / "index.html").read_text(encoding="utf-8")):
+        source = (child / "index.html").read_text(encoding="utf-8")
+        if NOINDEX_META_RE.search(source):
             continue  # a duplicate republication that points at its original stays out of the sitemap
-        updates.append(
-            (f"{ORIGIN}/seo-updates/{child.name}/", match.group("date"))
-        )
-    index_date = max((date for _, date in updates), default=CORE_PAGE_LASTMOD)
-    return [(f"{ORIGIN}/seo-updates/", index_date), *updates]
+        published = match.group("date")
+        # The listing shows publication dates, not subsequent edits to article bodies.
+        index_date = max(index_date or published, published)
+        updates.append((f"{ORIGIN}/seo-updates/{child.name}/", page_lastmod(source, published)))
+    return [(f"{ORIGIN}/seo-updates/", index_date or CORE_PAGE_LASTMOD), *updates]
 
 
 def updates_sitemap_tree(root: Path) -> ET.Element:
@@ -1005,6 +1007,10 @@ def updates_sitemap_tree(root: Path) -> ET.Element:
 def core_page_lastmod(relative_path: str) -> str:
     """Read the actual page modification date without refreshing unrelated pages."""
     source = (ROOT / relative_path).read_text(encoding="utf-8")
+    return page_lastmod(source, CORE_PAGE_LASTMOD)
+
+
+def page_lastmod(source: str, fallback: str) -> str:
     dates = []
     for raw in re.findall(r"""<script\b[^>]*\btype\s*=\s*["\']application/ld\+json["\'][^>]*>(.*?)</script>""", source, re.S):
         data = json.loads(raw)
@@ -1012,7 +1018,7 @@ def core_page_lastmod(relative_path: str) -> str:
             value = node.get("dateModified")
             if value:
                 dates.append(datetime.fromisoformat(value).date().isoformat())
-    return max(dates, default=CORE_PAGE_LASTMOD)
+    return max(dates, default=fallback)
 
 
 def write_sitemap(notes: list[dict[str, object]]) -> None:
