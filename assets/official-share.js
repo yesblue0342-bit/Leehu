@@ -54,7 +54,11 @@
     try {
       if (navigator.share) {
         try {
-          await navigator.share({ title: '소설가 이후(李後) 네이버 인물정보', url });
+          await navigator.share({
+            title: '소설가 이후(李後) 네이버 인물정보',
+            text: '《연》·《데자뷔》·《소나기》를 쓴 소설가 이후(李後)의 네이버 인물정보입니다.',
+            url
+          });
           return;
         } catch (error) {
           if (error.name === 'AbortError') return;
